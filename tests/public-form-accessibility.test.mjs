@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  normalizeLanguage,
+  readLanguagePreference,
+  writeLanguagePreference,
+} from "../lib/language-preference.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -12,6 +17,8 @@ const pages = {
   details: readFileSync(resolve(root, "app/vehicles/[id]/page.tsx"), "utf8"),
   booking: readFileSync(resolve(root, "app/booking/page.tsx"), "utf8"),
 };
+const languageSwitcher = readFileSync(resolve(root, "components/LanguageSwitcher.tsx"), "utf8");
+const mobileStyles = readFileSync(resolve(root, "app/mobile.css"), "utf8");
 
 function assertLabelledControls(source, ids) {
   for (const id of ids) {
@@ -59,4 +66,30 @@ test("booking form exposes labels, busy state, and errors", () => {
   assert.match(pages.booking, /<form[^>]+aria-busy=\{loading\}/);
   assert.match(pages.booking, /className=["']form-message["'][^>]+role=["']alert["']/);
   assert.match(pages.booking, /type=["']submit["']/);
+});
+
+test("language selection stays available and exposes its current state", () => {
+  assert.match(languageSwitcher, /role=["']group["'][^>]+aria-label=["']Choose language["']/);
+  assert.match(languageSwitcher, /aria-pressed=\{language === item\.code\}/);
+  assert.match(languageSwitcher, /<select[^>]+className=["']language-select["'][^>]+aria-label=["']Choose language["']/);
+  assert.match(mobileStyles, /@media \(max-width: 600px\)[\s\S]*?\.language-switcher\s*\{\s*display: flex/);
+  assert.match(mobileStyles, /@media \(max-width: 600px\)[\s\S]*?\.language-select\s*\{\s*display: block/);
+});
+
+test("language preferences normalize invalid values and survive unavailable storage", () => {
+  assert.equal(normalizeLanguage("ar").dir, "rtl");
+  assert.equal(normalizeLanguage("invalid").code, "so");
+
+  const unavailable = () => { throw new Error("Storage blocked"); };
+  assert.equal(readLanguagePreference(unavailable).code, "so");
+  assert.equal(writeLanguagePreference(unavailable, "en").code, "en");
+
+  let stored = "";
+  const storage = () => ({
+    getItem: () => "ar",
+    setItem: (_key, value) => { stored = value; },
+  });
+  assert.equal(readLanguagePreference(storage).code, "ar");
+  assert.equal(writeLanguagePreference(storage, "en").code, "en");
+  assert.equal(stored, "en");
 });
