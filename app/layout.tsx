@@ -8,6 +8,7 @@ import "./mobile.css";
 import "./dashboard-mobile-menu.css";
 import "./image-tools.css";
 import "./design-system.css";
+import "./notification-accessibility.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),

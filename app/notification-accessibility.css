@@ -1,0 +1,38 @@
+.notification-item {
+  cursor: default;
+}
+
+.notification-content {
+  min-width: 0;
+}
+
+.notification-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-read-button {
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 600px) {
+  .notification-actions {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
