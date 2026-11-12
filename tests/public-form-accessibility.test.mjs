@@ -18,6 +18,8 @@ const pages = {
   booking: readFileSync(resolve(root, "app/booking/page.tsx"), "utf8"),
 };
 const languageSwitcher = readFileSync(resolve(root, "components/LanguageSwitcher.tsx"), "utf8");
+const navbar = readFileSync(resolve(root, "components/Navbar.tsx"), "utf8");
+const skipLinkStyles = readFileSync(resolve(root, "app/skip-link.css"), "utf8");
 const mobileStyles = readFileSync(resolve(root, "app/mobile.css"), "utf8");
 
 function assertLabelledControls(source, ids) {
@@ -92,4 +94,11 @@ test("language preferences normalize invalid values and survive unavailable stor
   assert.equal(readLanguagePreference(storage).code, "ar");
   assert.equal(writeLanguagePreference(storage, "en").code, "en");
   assert.equal(stored, "en");
+});
+
+test("public navigation can be skipped by keyboard users", () => {
+  assert.match(navbar, /className=["']skip-link["'][^>]+href=["']#main-content["']/);
+  assert.match(navbar, /id=["']main-content["'][^>]+className=["']skip-target["'][^>]+tabIndex=\{-1\}/);
+  assert.match(navbar, /<nav[^>]+aria-label=["']Main navigation["']/);
+  assert.match(skipLinkStyles, /\.skip-link:focus\s*\{[\s\S]*?transform:\s*translateY\(0\)/);
 });
