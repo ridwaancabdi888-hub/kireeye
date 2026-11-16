@@ -18,6 +18,7 @@ const pages = {
   booking: readFileSync(resolve(root, "app/booking/page.tsx"), "utf8"),
 };
 const languageSwitcher = readFileSync(resolve(root, "components/LanguageSwitcher.tsx"), "utf8");
+const vehicleCard = readFileSync(resolve(root, "components/VehicleCard.tsx"), "utf8");
 const navbar = readFileSync(resolve(root, "components/Navbar.tsx"), "utf8");
 const skipLinkStyles = readFileSync(resolve(root, "app/skip-link.css"), "utf8");
 const mobileStyles = readFileSync(resolve(root, "app/mobile.css"), "utf8");
@@ -46,6 +47,16 @@ test("vehicle filters have explicit labels and bounded price input", () => {
     "filter-sort",
   ]);
   assert.match(pages.filters, /id=["']filter-max-price["'][^>]+min=["']0["']/);
+  assert.match(pages.filters, /id=["']filter-max-price["'][^>]+max=["']10000["']/);
+  assert.match(pages.filters, /Number\.isFinite\(requestedPrice\)/);
+  assert.match(pages.filters, /href=["']\/vehicles["']>Clear filters/);
+});
+
+test("vehicle results and booking links expose their context", () => {
+  assert.match(pages.filters, /<section aria-labelledby=["']vehicle-results-title["']/);
+  assert.match(vehicleCard, /<article className=["']card["'] aria-labelledby=\{titleId\}/);
+  assert.match(vehicleCard, /<h3 id=\{titleId\}/);
+  assert.match(vehicleCard, /aria-label=\{`Kirayso \$\{name\}, \$\{location\}`\}/);
 });
 
 test("vehicle detail booking controls have explicit labels", () => {
