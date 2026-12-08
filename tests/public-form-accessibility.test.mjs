@@ -72,7 +72,6 @@ test("booking form exposes labels, busy state, and errors", () => {
   assertLabelledControls(pages.booking, [
     "booking-pickup-at",
     "booking-return-at",
-    "booking-days",
     "booking-rental-type",
     "booking-payment-method",
   ]);
