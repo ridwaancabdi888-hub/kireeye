@@ -90,3 +90,57 @@ export async function applyBookingStatusChange(
 
   return { ok: true, from, status: nextStatus, vehicleUpdated };
 }
+
+/** Booking statuses a customer may still cancel online (before pickup). */
+export const customerCancellableStatuses: readonly string[] = ["pending", "awaiting_payment", "confirmed"];
+
+/** Cancelling at least this long before pickup is free; later is a "late" cancellation. */
+export const freeCancellationHours = 24;
+
+export type CustomerCancelResult =
+  | { ok: true; from: string; cancellationType: "free" | "late"; hoursUntilPickup: number }
+  | { ok: false; httpStatus: 403 | 404 | 409; error: string };
+
+/**
+ * Cancels a customer's own booking. Like applyBookingStatusChange, the update
+ * is conditional on the status that was read: if staff mark the car as picked
+ * up (in_progress, vehicle "rented") between the read and the write, the
+ * cancel is refused instead of overwriting the rental, which would leave the
+ * car marked rented with no booking that can ever release it.
+ */
+export async function cancelCustomerBooking(
+  admin: SupabaseClient,
+  bookingId: string,
+  customerId: string,
+  now = Date.now(),
+): Promise<CustomerCancelResult> {
+  const { data: booking, error: readError } = await admin
+    .from("bookings")
+    .select("id,customer_id,status,pickup_at")
+    .eq("id", bookingId)
+    .maybeSingle();
+  if (readError) throw readError;
+  if (!booking) return { ok: false, httpStatus: 404, error: "Booking not found." };
+  if (booking.customer_id !== customerId) return { ok: false, httpStatus: 403, error: "Forbidden" };
+
+  const from = String(booking.status);
+  if (!customerCancellableStatuses.includes(from)) {
+    return { ok: false, httpStatus: 409, error: "This booking can no longer be cancelled online." };
+  }
+
+  const { data: updated, error: updateError } = await admin
+    .from("bookings")
+    .update({ status: "cancelled" })
+    .eq("id", bookingId)
+    .eq("customer_id", customerId)
+    .eq("status", from)
+    .select("id");
+  if (updateError) throw updateError;
+  if (!updated || updated.length === 0) {
+    return { ok: false, httpStatus: 409, error: "This booking was changed by the rental company. Refresh and try again." };
+  }
+
+  const hoursUntilPickup = (new Date(String(booking.pickup_at)).getTime() - now) / 3_600_000;
+  const cancellationType = hoursUntilPickup >= freeCancellationHours ? "free" : "late";
+  return { ok: true, from, cancellationType, hoursUntilPickup };
+}

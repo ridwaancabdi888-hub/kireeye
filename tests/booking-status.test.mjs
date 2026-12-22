@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   applyBookingStatusChange,
+  cancelCustomerBooking,
   canTransitionBooking,
   vehicleStatusChangeFor,
 } from "../lib/booking-status.ts";
@@ -190,4 +191,70 @@ test("a failed vehicle sync is reported without undoing the booking change", asy
   assert.deepEqual(result, { ok: true, from: "confirmed", status: "in_progress", vehicleUpdated: false });
   assert.equal(db.tables.bookings[0].status, "in_progress");
   assert.equal(logged.length, 1);
+});
+
+// ---------------------------------------------------------- customer cancel
+
+const NOW = Date.parse("2026-12-22T08:00:00Z");
+const hoursFromNow = hours => new Date(NOW + hours * 3_600_000).toISOString();
+
+test("a customer can cancel their own booking; 24 h or more before pickup is free", async () => {
+  const db = fakeDb({ bookings: [
+    { id: "early", customer_id: "c1", status: "confirmed", pickup_at: hoursFromNow(48), vehicle_id: "car-1" },
+    { id: "soon", customer_id: "c1", status: "pending", pickup_at: hoursFromNow(3), vehicle_id: "car-2" },
+  ] });
+
+  const early = await cancelCustomerBooking(db, "early", "c1", NOW);
+  assert.equal(early.ok, true);
+  assert.equal(early.cancellationType, "free");
+  assert.equal(early.from, "confirmed");
+  const soon = await cancelCustomerBooking(db, "soon", "c1", NOW);
+  assert.equal(soon.cancellationType, "late");
+  assert.deepEqual(db.tables.bookings.map(b => b.status), ["cancelled", "cancelled"]);
+});
+
+test("a customer cannot cancel someone else's booking or one that is not cancellable", async () => {
+  const db = fakeDb({ bookings: [
+    { id: "theirs", customer_id: "c2", status: "pending", pickup_at: hoursFromNow(48) },
+    { id: "started", customer_id: "c1", status: "in_progress", pickup_at: hoursFromNow(-2) },
+  ] });
+
+  assert.deepEqual(await cancelCustomerBooking(db, "missing", "c1", NOW), { ok: false, httpStatus: 404, error: "Booking not found." });
+  assert.deepEqual(await cancelCustomerBooking(db, "theirs", "c1", NOW), { ok: false, httpStatus: 403, error: "Forbidden" });
+  assert.deepEqual(await cancelCustomerBooking(db, "started", "c1", NOW),
+    { ok: false, httpStatus: 409, error: "This booking can no longer be cancelled online." });
+  assert.deepEqual(db.tables.bookings.map(b => b.status), ["pending", "in_progress"]);
+  assert.equal(db.updates.length, 0);
+});
+
+test("a pickup recorded while the customer cancels is not overwritten with cancelled", async () => {
+  const db = fakeDb({
+    bookings: [{ id: "b1", customer_id: "c1", status: "confirmed", pickup_at: hoursFromNow(1), vehicle_id: "car-1" }],
+    vehicles: [{ id: "car-1", status: "available" }],
+  });
+  // Staff hand over the car (confirmed -> in_progress, car rented) right
+  // after the cancel request has read the booking.
+  const racing = {
+    ...db,
+    from(table) {
+      const query = db.from(table);
+      if (table !== "bookings") return query;
+      const read = query.maybeSingle;
+      query.maybeSingle = async () => {
+        const result = await read();
+        // Like a real response, the row read is a copy, not the live row.
+        const snapshot = { ...result, data: result.data && { ...result.data } };
+        await applyBookingStatusChange(db, "b1", "in_progress");
+        return snapshot;
+      };
+      return query;
+    },
+  };
+
+  const result = await cancelCustomerBooking(racing, "b1", "c1", NOW);
+  assert.equal(result.ok, false);
+  assert.equal(result.httpStatus, 409);
+  assert.match(result.error, /changed by the rental company/);
+  assert.equal(db.tables.bookings[0].status, "in_progress");
+  assert.equal(db.tables.vehicles[0].status, "rented");
 });
