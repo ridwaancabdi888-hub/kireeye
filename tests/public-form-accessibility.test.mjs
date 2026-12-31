@@ -8,6 +8,7 @@ import {
   readLanguagePreference,
   writeLanguagePreference,
 } from "../lib/language-preference.ts";
+import { parseVehicleSearch } from "../lib/vehicle-search.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -48,7 +49,8 @@ test("vehicle filters have explicit labels and bounded price input", () => {
   ]);
   assert.match(pages.filters, /id=["']filter-max-price["'][^>]+min=["']0["']/);
   assert.match(pages.filters, /id=["']filter-max-price["'][^>]+max=["']10000["']/);
-  assert.match(pages.filters, /Number\.isFinite\(requestedPrice\)/);
+  for (const maxPrice of ["abc", "Infinity", "-1"]) assert.equal(parseVehicleSearch({ maxPrice }).maxPrice, 0);
+  assert.equal(parseVehicleSearch({ maxPrice: "10001" }).maxPrice, 10000);
   assert.match(pages.filters, /href=["']\/vehicles["']>Clear filters/);
 });
 
